@@ -7,6 +7,7 @@ import io
 import json
 import datetime
 import asyncio
+import time
 from collections import deque
 from pypdf import PdfReader
 
@@ -36,8 +37,12 @@ app = FastAPI(title="ProcureMind AI Backend")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=[
+        "http://localhost:5174",
+        "http://127.0.0.1:5174",
+        "*"
+    ],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -60,10 +65,10 @@ def get_tasks(db: Session = Depends(database.get_db)):
 def get_logs():
     return list(system_logs)
 
-async def simulate_vendor_response(task_id: int):
+def simulate_vendor_response(task_id: int):
     """Background task to simulate a vendor replying with a PDF quote."""
     # Simulate network delay for vendor response
-    await asyncio.sleep(4)
+    time.sleep(4)
     
     add_log("VENDOR_PORTAL", f"Inbound email received from 'Acme Corp' for Task #{task_id} with PDF attachment.")
     add_log("SYSTEM", f"Reading PDF binary into memory...")
@@ -88,21 +93,25 @@ async def simulate_vendor_response(task_id: int):
             return
             
         historical_price = task.item.historical_price
-        result = ai_logic.analyze_quote(text, historical_price)
         
-        add_log("AI_LOGIC", f"Extracted Data -> Vendor: '{result['vendor_name']}', Price: ${result['price_per_unit']}")
+        # 1. Extract data from the raw text
+        extracted_data = ai_logic.extract_quote_data(text)
+        add_log("AI_LOGIC", f"Extracted Data -> Vendor: '{extracted_data['vendor_name']}', Price: ${extracted_data['price_per_unit']}")
         
-        task.extracted_data = json.dumps(result)
+        # 2. Analyze the quote against historical price
+        result = ai_logic.analyze_quote(extracted_data, historical_price)
         
-        if result.get("decision") == "accept":
-            add_log("AI_NEGOTIATOR", f"Price ${result['price_per_unit']} is below historical average (${historical_price}). ACCEPTING DEAL.")
+        task.extracted_data = json.dumps(extracted_data)
+        
+        if result.get("action") == "accept":
+            add_log("AI_NEGOTIATOR", f"Price ${extracted_data['price_per_unit']} is below historical average (${historical_price}). ACCEPTING DEAL.")
             task.status = "ready_for_approval"
-            task.best_vendor_name = result["vendor_name"]
-            task.best_price = result["price_per_unit"]
-            task.delivery_time = result.get("delivery_time")
+            task.best_vendor_name = extracted_data["vendor_name"]
+            task.best_price = extracted_data["price_per_unit"]
+            task.delivery_time = extracted_data.get("delivery_time")
             add_log("DATABASE", f"Task #{task_id} updated to 'Needs Human Approval'.")
         else:
-            add_log("AI_NEGOTIATOR", f"Price ${result['price_per_unit']} is ABOVE historical average (${historical_price}). NEGOTIATING...")
+            add_log("AI_NEGOTIATOR", f"Price ${extracted_data['price_per_unit']} is ABOVE historical average (${historical_price}). NEGOTIATING...")
             task.status = "negotiating"
             
         db.commit()
