@@ -3,7 +3,7 @@ import axios from 'axios';
 import { Package, TrendingDown, Clock, ShieldCheck, Activity } from 'lucide-react';
 import ApprovalModal from './ApprovalModal';
 
-const API_URL = 'http://localhost:8000';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
 export default function Dashboard() {
   const [inventory, setInventory] = useState([]);
