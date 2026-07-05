@@ -11,6 +11,7 @@ export default function Dashboard() {
   const [selectedTask, setSelectedTask] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [uploadingTaskId, setUploadingTaskId] = useState(null);
+  const [serverLogs, setServerLogs] = useState([]);
 
   const fetchData = async () => {
     try {
@@ -25,9 +26,22 @@ export default function Dashboard() {
     }
   };
 
+  const fetchLogs = async () => {
+    try {
+      const logsRes = await axios.get(`${API_URL}/logs`);
+      setServerLogs(logsRes.data);
+    } catch (error) {
+      // Ignore poll errors to prevent console spam
+    }
+  };
+
   useEffect(() => {
     fetchData();
-    const interval = setInterval(fetchData, 5000); // Poll for demo purposes
+    fetchLogs();
+    const interval = setInterval(() => {
+      fetchData();
+      fetchLogs();
+    }, 2000);
     return () => clearInterval(interval);
   }, []);
 
@@ -152,23 +166,15 @@ export default function Dashboard() {
                             Review
                           </button>
                         ) : task.status === 'pending_quotes' ? (
-                          <div>
-                            <input 
-                              type="file" 
-                              id={`upload-${task.id}`} 
-                              className="hidden" 
-                              accept=".pdf"
-                              onChange={(e) => handleFileUpload(e, task.id)} 
-                            />
-                            <label 
-                              htmlFor={`upload-${task.id}`}
-                              className="btn-secondary text-xs py-1.5 px-3 cursor-pointer flex items-center justify-center max-w-[110px]"
-                            >
-                              {uploadingTaskId === task.id ? 'Thinking...' : 'Upload Quote'}
-                            </label>
+                          <div className="flex items-center gap-2 text-slate-500 text-xs italic">
+                            <div className="w-3 h-3 rounded-full border-2 border-slate-500 border-t-transparent animate-spin"></div>
+                            Awaiting Vendor...
                           </div>
                         ) : (
-                          <span className="text-slate-500 text-xs italic">AI Negotiating...</span>
+                          <div className="flex items-center gap-2 text-indigo-400 text-xs italic">
+                            <div className="w-3 h-3 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin"></div>
+                            AI Negotiating...
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -177,6 +183,43 @@ export default function Dashboard() {
               </tbody>
             </table>
           </div>
+        </div>
+      </div>
+      
+      {/* Live Server Log Terminal */}
+      <div className="mt-8 rounded-xl border border-slate-700/50 bg-black overflow-hidden shadow-2xl">
+        <div className="bg-slate-900 px-4 py-2 border-b border-slate-800 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <svg className="w-4 h-4 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            <span className="text-xs font-mono text-slate-400 font-semibold uppercase tracking-wider">FastAPI Backend Terminal</span>
+          </div>
+          <div className="flex gap-1.5">
+            <div className="w-2.5 h-2.5 rounded-full bg-slate-600"></div>
+            <div className="w-2.5 h-2.5 rounded-full bg-slate-600"></div>
+            <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></div>
+          </div>
+        </div>
+        <div className="p-4 h-48 overflow-y-auto font-mono text-xs flex flex-col-reverse bg-black/90">
+          {serverLogs.length === 0 ? (
+            <div className="text-slate-600 italic">Waiting for backend connection...</div>
+          ) : (
+            serverLogs.map((log, i) => (
+              <div key={i} className="mb-1 leading-relaxed border-b border-slate-900/50 pb-1">
+                <span className="text-slate-500">[{log.time}]</span>{' '}
+                <span className={`font-semibold ${
+                  log.module === 'SYSTEM' ? 'text-blue-400' :
+                  log.module === 'DATABASE' ? 'text-purple-400' :
+                  log.module === 'AI_ENGINE' ? 'text-rose-400' :
+                  log.module === 'AI_LOGIC' ? 'text-amber-400' :
+                  log.module === 'AI_NEGOTIATOR' ? 'text-emerald-400' :
+                  'text-slate-300'
+                }`}>[{log.module}]</span>{' '}
+                <span className="text-emerald-300/90">{log.message}</span>
+              </div>
+            ))
+          )}
         </div>
       </div>
 
